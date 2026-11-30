@@ -63,8 +63,10 @@ async function restartStack(g) {
   c.reload(true);
 }
 // Image updates: one request, not polled. "Check again" skips the server's cache of registry answers.
-const upd = useLoad(() => api(`/api/servers/${id}/containers/updates`));
-const checkNow = async () => { upd.data = await api(`/api/servers/${id}/containers/updates?refresh=1`); upd.error = null; };
+// reload() calls the loader synchronously, so `fresh` is only set for that one request.
+let fresh = '';
+const upd = useLoad(() => api(`/api/servers/${id}/containers/updates${fresh}`));
+const checkNow = () => { fresh = '?refresh=1'; upd.reload(); fresh = ''; };
 const updOf = computed(() => new Map((upd.data || []).map((u) => [u.id, u])));
 const pending = computed(() => list.value.filter((x) => behind(updOf.value.get(x.id))).length);
 const stackOf = (x) => ({ name: x.project, dir: x.dir, files: x.files });

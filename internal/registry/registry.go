@@ -103,6 +103,9 @@ func lookup(key string, refresh bool, fetch func() cached) cached {
 		return c
 	}
 	c = fetch()
+	if errors.Is(c.err, context.Canceled) || errors.Is(c.err, context.DeadlineExceeded) {
+		return c // the caller gave up (closed the page, ran out of time), not the registry: ask again next time
+	}
 	c.at = time.Now()
 	mu.Lock()
 	cache[key] = c

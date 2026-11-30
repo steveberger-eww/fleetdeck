@@ -2,12 +2,12 @@
 // docker inspect, the parts an admin looks for. Environment values only for roles allowed to see them.
 // u: the image update check for this container (DockerPanel loads it); emits edit(newRef) and recreate to apply one.
 import { ref, computed } from 'vue';
-import { Btn, Loading, ErrorNote } from '@/components';
+import { Btn, Callout, Loading, ErrorNote } from '@/components';
 import { api } from '@/lib/api.js';
 import { useLoad } from '@/lib/use.js';
 import { when } from '@/lib/format.js';
 import { can } from '@/lib/store.js';
-import { SCALE, STEPS, withTag, needsEdit } from './updates.js';
+import { SCALE, STEPS, withTag, needsEdit, isDatabase } from './updates.js';
 
 const props = defineProps({ s: Object, x: Object, u: Object, checking: Boolean, updateError: String });
 const emit = defineEmits(['edit', 'recreate']);
@@ -17,6 +17,8 @@ const tag = computed(() => { const m = props.u?.ref.match(/:([^:/@]+)(@|$)/); re
 const major = computed(() => parseInt(String(props.u?.version).replace(/^v/, ''), 10));
 // Pulling the same tag again gets it: a new build, a channel that moved on, or an image already pulled.
 const byPull = computed(() => props.u && (props.u.pulled || props.u.newBuild));
+// A database's new major version needs its data migrated, not just a new tag.
+const migrate = computed(() => props.u?.step === 'major' && isDatabase(props.u.ref));
 const d = useLoad(() => api(`/api/servers/${props.s.id}/containers/inspect?id=${encodeURIComponent(props.x.id)}`));
 const reveal = ref(false);
 const never = (t) => !t || t.startsWith('0001'); // docker's zero time: never started
@@ -45,6 +47,7 @@ const at = (t) => (never(t) ? '–' : when(t));
           <template v-if="u.step !== 'current'">
             <dt>How</dt>
             <dd class="how">
+              <Callout v-if="migrate" kind="warn" title="Changing the tag isn't enough">Its data files belong to the major version it runs, so a new major version won't start on them. Back up, dump the data with the old version, then restore it into an empty data folder for the new one (or use the database's own upgrade tool).</Callout>
               <p v-if="u.pulled" class="small">A newer image for this tag is already on the server. Recreating the container applies it.</p>
               <template v-if="!x.project">
                 <p class="small">Not part of a Compose stack: pull <b>{{ needsEdit(u) ? withTag(u.ref, u.safe || u.newest) : u.ref }}</b> and recreate the container with the same options.</p>
@@ -53,11 +56,11 @@ const at = (t) => (never(t) ? '–' : when(t));
               <template v-else>
                 <div v-if="needsEdit(u) && x.files" class="row">
                   <Btn v-if="u.safe" size="sm" kind="primary" @click="emit('edit', withTag(u.ref, u.safe))">Use {{ u.safe }}</Btn>
-                  <Btn size="sm" :kind="u.safe ? '' : 'primary'" @click="emit('edit', withTag(u.ref, u.newest))">Use {{ u.newest }}</Btn>
+                  <Btn size="sm" :kind="u.safe || migrate ? '' : 'primary'" @click="emit('edit', withTag(u.ref, u.newest))">Use {{ u.newest }}</Btn>
                   <span class="small muted">Opens the Compose file with the new tag to review.</span>
                 </div>
                 <div v-if="byPull && x.dir" class="row">
-                  <Btn size="sm" :kind="needsEdit(u) ? '' : 'primary'" @click="emit('recreate')">Pull and recreate {{ x.project }}</Btn>
+                  <Btn size="sm" :kind="needsEdit(u) || migrate ? '' : 'primary'" @click="emit('recreate')">Pull and recreate {{ x.project }}</Btn>
                   <span class="small muted">{{ u.pulled ? 'Recreates the stack\'s changed containers.' : 'Pulls the same tag again and recreates what changed.' }}</span>
                 </div>
               </template>

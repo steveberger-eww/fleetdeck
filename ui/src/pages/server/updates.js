@@ -20,3 +20,6 @@ export const withTag = (ref, tag) => `${ref.replace(/:[^:/]+$/, '')}:${tag}`;
 
 // A new version tag is applied by editing the Compose file; a channel (latest) or a new build by pulling again.
 export const needsEdit = (u) => !!u.newest && !u.channel && !u.pinned;
+
+// Databases whose data files are tied to the major version: a new major tag alone leaves them unable to start.
+export const isDatabase = (ref) => /^(postgres|postgresql|postgis|timescaledb|timescaledb-ha|mysql|mariadb|mongo|mongodb)$/.test(ref.split('/').pop().replace(/[:@].*$/, ''));

@@ -2,6 +2,7 @@ package registry
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -103,4 +104,12 @@ func TestLookup(t *testing.T) {
 	if _, err := Lookup(context.Background(), r, false); err != ErrNotFound {
 		t.Fatalf("got %v", err)
 	}
+}
+
+func TestLookupSkipsCanceled(t *testing.T) {
+	n := 0
+	f := func() cached { n++; return cached{err: fmt.Errorf("get: %w", context.Canceled)} }
+	lookup("test/canceled", false, f)
+	lookup("test/canceled", false, f)
+	eq(t, n, 2)
 }
